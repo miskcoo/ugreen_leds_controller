@@ -39,13 +39,17 @@ artifacts into another checkout.
 ## How it works
 
 1. Download the TrueNAS-SCALE `.update` file (a GPG-signed squashfs image) and
-   its `.sig` for the requested version.
+   its `.sig` for the requested version. Releases that publish only an ISO
+   (e.g. 27.0.0) use `TrueNAS-<version>.iso`, its `.iso.gpg` and the `.update`
+   inside it.
 2. Verify the signature against the iX SecTeam key, then extract the kernel
    headers package from the image with `extract-truenas-headers.sh`.
 3. Clone this repository, checkout the requested source ref, and build
-   `led-ugreen.ko` against those headers inside a Debian container.
+   `led-ugreen.ko` against those headers inside a Debian container. The
+   container uses the Debian release the kernel was built with: bookworm before
+   TrueNAS 27, trixie from 27 on.
 
 The headers come from the `.update` image because the per-release
 `packages/Packages.gz` index that earlier builds relied on is not published for
-every version (e.g. it is missing for 25.10.4). An `.update` file, by contrast,
-is published for every release.
+every version (e.g. it is missing for 25.10.4). Every release publishes either
+an `.update` file or an ISO that contains one.

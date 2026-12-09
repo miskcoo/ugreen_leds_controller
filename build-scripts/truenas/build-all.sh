@@ -6,7 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_ROOT="${TRUENAS_BUILD_ROOT:-$SCRIPT_DIR/build}"
 UGREEN_SOURCE_REFS="${UGREEN_SOURCE_REFS:-master}"
 
-if ! truenas_versions=$(curl -fsSL https://download.truenas.com/ | grep -Po "(?<=href=\")TrueNAS-SCALE-\w*?/\d+(\.\d+)*" | uniq); then
+if ! truenas_versions=$(curl -fsSL https://download.truenas.com/ | grep -Po "(?<=href=\")TrueNAS-(SCALE-\w*?|\d+)/\d+(\.\d+)*" | uniq); then
     echo "Failed to fetch TrueNAS version list"
     exit 1
 fi

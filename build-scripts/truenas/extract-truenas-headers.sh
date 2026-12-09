@@ -3,7 +3,8 @@
 # extract-truenas-headers.sh
 #
 # Build linux-headers-truenas-production-amd64.deb directly from a TrueNAS-SCALE
-# update file (TrueNAS-SCALE-<ver>.update). No ISO handling required.
+# update file (TrueNAS-SCALE-<ver>.update), or from the update file inside a
+# TrueNAS ISO (TrueNAS-<ver>.iso) for releases that publish no .update.
 #
 # Style: Google Shell Style Guide (2-space indent, main(), lower_case funcs).
 
@@ -49,22 +50,24 @@ usage() {
   cat <<'USAGE'
 Usage:
   extract-truenas-headers.sh [options] <TrueNAS-SCALE-x.y.z.update> [output-dir]
+  extract-truenas-headers.sh [options] <TrueNAS-x.y.z.iso> [output-dir]
 
 Options:
-  --sig <file>   Signature file to use (default: <update>.sig if present)
+  --sig <file>   Signature file to use (default: <update>.sig or <iso>.gpg)
   --key <file>   Import the iX public key from a file instead of a keyserver
   --no-verify    Skip signature verification (not recommended)
   -h, --help     Show this help
 
 Signature verification:
-  Verifies the .update against the iX SecTeam key and ensures the primary
+  Verifies the .update (or ISO) against the iX SecTeam key and ensures the primary
   fingerprint exactly matches the pinned trust anchor. If the key is not in
   the keyring it is fetched from a keyserver; when offline, supply it with
   --key <pubkey.asc>. Show the fingerprint with:
     gpg --fingerprint security-officer@ixsystems.com
 
 Notes:
-  unsquashfs needs ~2 GB of scratch space. If /tmp is too small, set TMPDIR:
+  unsquashfs needs ~2 GB of scratch space (more for an ISO input). If /tmp is
+  too small, set TMPDIR:
     TMPDIR=/mnt/pool/tmp extract-truenas-headers.sh ...
 USAGE
   exit 0
@@ -153,7 +156,7 @@ main() {
     esac
   done
 
-  local update_file="${posargs[0]:?Usage: $0 [options] <*.update file> [output-dir]}"
+  local update_file="${posargs[0]:?Usage: $0 [options] <*.update or *.iso file> [output-dir]}"
   local output_dir="${posargs[1]:-.}"
 
   [[ -f "${update_file}" ]] || die "'${update_file}' not found"
@@ -163,19 +166,32 @@ main() {
   work_dir="$(mktemp -d "${TMPDIR:-/tmp}/truenas-headers.XXXXXX")"
   trap cleanup EXIT
 
+  local default_sig="${update_file}.sig"
+  [[ "${update_file}" == *.iso ]] && default_sig="${update_file}.gpg"
+
   # ---- 0) signature verification ----------------------------------------
   if (( no_verify )); then
     echo "[0/4] Signature verification skipped (--no-verify)"
   else
-    if [[ -z "${sig_file}" && -f "${update_file}.sig" ]]; then
-      sig_file="${update_file}.sig"
+    if [[ -z "${sig_file}" && -f "${default_sig}" ]]; then
+      sig_file="${default_sig}"
     fi
     [[ -n "${sig_file}" ]] \
-      || die "no signature found (${update_file}.sig missing); use --sig or --no-verify"
+      || die "no signature found (${default_sig} missing); use --sig or --no-verify"
     [[ -f "${sig_file}" ]] || die "signature '${sig_file}' not found"
 
     echo "[0/4] Verifying signature (${sig_file})..."
     verify_signature "${update_file}" "${sig_file}" "${key_file}"
+  fi
+
+  # The ISO is the signed artifact; the update file inside it is not signed
+  # separately, so it is used as is.
+  if [[ "${update_file}" == *.iso ]]; then
+    require_tools bsdtar
+    echo "[0/4] Extracting TrueNAS.update from the ISO..."
+    bsdtar -xf "${update_file}" -C "${work_dir}" TrueNAS.update \
+      || die "extracting TrueNAS.update from the ISO failed"
+    update_file="${work_dir}/TrueNAS.update"
   fi
 
   # ---- 1) pull rootfs.squashfs out of the .update -----------------------
