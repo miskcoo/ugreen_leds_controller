@@ -11,6 +11,7 @@ version="${version_path##*/}"
 
 url_prefix="https://download.truenas.com/${version_path}/"
 update_file="TrueNAS-SCALE-${version}.update"
+iso_file="TrueNAS-${version}.iso"
 output_root="$(pwd)"
 workdir="$(mktemp -d)"
 
@@ -19,19 +20,33 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Return 1 if the file is not published (HTTP error, wget exit 8); exit on any
+# other failure.
+fetch() {
+    wget -nv "${url_prefix}$1" && return
+    local rc=$?
+    [ "$rc" -eq 8 ] && return 1
+    exit "$rc"
+}
+
 cd "$workdir"
 
-# Fetch the .update squashfs image (and its signature). It is published for
-# every release, including ones without a packages/Packages.gz index (e.g.
-# 25.10.4); the kernel headers are extracted from it below.
-if ! wget -nv "${url_prefix}${update_file}"; then
+# Headers come from the .update squashfs (published even without Packages.gz,
+# e.g. 25.10.4); releases without one (e.g. 27.0.0) ship it inside the ISO.
+if fetch "${update_file}"; then
+    wget -nv "${url_prefix}${update_file}.sig"
+    input_file="${update_file}"
+elif fetch "${iso_file}"; then
+    wget -nv "${url_prefix}${iso_file}.gpg"
+    input_file="${iso_file}"
+else
+    echo "Neither ${update_file} nor ${iso_file} is published for ${version_path}"
     exit 0
 fi
-wget -nv "${url_prefix}${update_file}.sig"
 
-# Build linux-headers-truenas-production-amd64.deb straight from the .update.
+# Build linux-headers-truenas-production-amd64.deb from the .update (or ISO).
 extract_log="${workdir}/extract-truenas-headers.log"
-if ! bash /extract-truenas-headers.sh "${update_file}" . 2>&1 | tee "${extract_log}"; then
+if ! bash /extract-truenas-headers.sh "${input_file}" . 2>&1 | tee "${extract_log}"; then
     if grep -q "Error: header files missing" "${extract_log}"; then
         headers_missing_file="${output_root}/headers-missing.txt"
         touch "${headers_missing_file}"
