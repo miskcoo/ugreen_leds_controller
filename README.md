@@ -36,6 +36,7 @@ For the process of understanding this control logic, please refer to [my blog (i
 
 For third-party systems, I am using Debian 12 "Bookworm", but you can find some manuals for other systems:
 - **Debian**: see [the section below](#start-at-boot-for-debian-12)
+- **Debian 13 / OpenMediaVault 8**: [UGREEN LED Control — all-in-one Debian package](https://github.com/Damien91070/ugreen-led-control) by [@Damien91070](https://github.com/Damien91070). Unofficial community integration based on this project, packaging the DKMS driver, LED utilities and systemd services, with disk activity/SMART/standby monitoring, SATA hotplug detection, network LED monitoring and persistent DAY/NIGHT/OFF modes. Tested on the UGREEN DXP6800 Pro; other models have not been validated. Independently maintained; see [issue #135](https://github.com/miskcoo/ugreen_leds_controller/issues/135) for details.
 - **DSM**: see [#8](https://github.com/miskcoo/ugreen_leds_controller/issues/8)
 - **Proxmox**: you need to use the CLI tool in Proxmox, not in a VM
 - **TrueNAS**:
