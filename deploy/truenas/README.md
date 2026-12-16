@@ -29,11 +29,11 @@ Replace `<POOL>/<DATASET>` with a dataset you have already created and confirmed
 
 Post Init runs as root. The persistent directory, `ugreen_leds_cli` executable and `post-init.sh` must not be modifiable by unprivileged users. Check both filesystem permissions and dataset ACLs, including permissions granted through SMB or NFS shares; do not place these files in a share where an unprivileged account can replace or edit them. A writable script or executable would amount to root code execution at startup.
 
-## Manual test before enabling Post Init
+## Manual test before enabling the bundled wrapper
 
-Run these commands from the TrueNAS shell, substituting the persistent dataset path. The probe is read-only. Continue to `white` only if it identifies ID `0xa5b5` and firmware `0x06`; then verify the physical power LED is steady white. Do not enable the Post Init entry until both the command result and LED behaviour are confirmed.
+Run these commands from the TrueNAS shell, substituting the persistent dataset path. The probe is read-only. Continue to `white` only if it identifies ID `0xa5b5` and firmware `0x06`; then verify the physical power LED is steady white before enabling the bundled wrapper.
 
-The rebuilt CLI has now passed both commands on the physical DXP480T Plus: the probe identified ID `0xa5b5` and firmware `0x06`, and the steady-white output was visually confirmed. Post Init remains unconfigured; this record is for manual CLI validation only.
+On the tested physical DXP480T Plus, the probe identified ID `0xa5b5` and firmware `0x06`, and the white command produced steady white. Warm reboot preserved white; shutdown turned it off; Wake-on-LAN restored blinking. After TrueNAS boot, blinking continued until a separate native Post Init inline Bash command restored white. The repository's binary-based `post-init.sh` wrapper has not been tested at boot.
 
 ```bash
 sudo modprobe i2c-dev
@@ -58,4 +58,4 @@ The [TrueNAS 25.10 documentation](https://www.truenas.com/docs/scale/25.10/scale
 
 The wrapper loads the existing in-tree `i2c-dev` module only if it was not already available, invokes `ugreen_leds_cli dxp480t white`, and attempts to unload the module it loaded. It never uses `i2cset`, scans the bus, forces I2C access, or installs a kernel module. If another process keeps `i2c-dev` busy, cleanup reports that and does not force-unload it.
 
-The CLI validates the controller ID and firmware `0x06`, then sends the four documented steady-white initialization writes. It controls only the front power indicator. It cannot verify emitted light; confirm the LED physically after the first boot. Other firmware versions and other colors, modes, brightness, disk LEDs and network LEDs are unsupported by this initial integration.
+The CLI validates the controller ID and firmware `0x06`, then sends the four documented steady-white initialization writes. It sets the front power LED state; it is not a hardware-health monitor and does not read or signal disk, network, power-supply or system faults. Other firmware versions and other colors, modes, brightness, disk LEDs and network LEDs are unsupported by this initial integration.
