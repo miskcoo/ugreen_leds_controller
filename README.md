@@ -26,7 +26,7 @@ For the process of understanding this control logic, please refer to [my blog (i
 > - [ ] UGREEN DXP4800 GT (**Experimental**, available on [v0.4-beta](https://github.com/miskcoo/ugreen_leds_controller/releases/tag/v0.4-beta), [#100](https://github.com/miskcoo/ugreen_leds_controller/pull/100))
 > - [x] UGREEN DXP6800 Pro ([#7](https://github.com/miskcoo/ugreen_leds_controller/issues/7))
 > - [x] UGREEN DXP8800 Plus ([#1](https://github.com/miskcoo/ugreen_leds_controller/issues/1), [Repo](https://github.com/meyergru/ugreen_dxp8800_leds_controller))
-> - [ ] UGREEN DXP480T Plus ([#6](https://github.com/miskcoo/ugreen_leds_controller/issues/6#issuecomment-2156807225))
+> - [x] UGREEN DXP480T Plus (power LED only; probe and steady-white CLI validated on one TrueNAS SCALE 25.10.8 unit with LED firmware `0x06`)
 > - [ ] UGREEN iDX6011 (Pro) (**Experimental**, available on [v0.4-beta](https://github.com/miskcoo/ugreen_leds_controller/releases/tag/v0.4-beta), [#93](https://github.com/miskcoo/ugreen_leds_controller/issues/93), [#104](https://github.com/miskcoo/ugreen_leds_controller/pull/104))
 >
 >**I am not sure whether this module is compatible with other devices.  
@@ -66,6 +66,8 @@ ugreen_leds_cli disk4  -color 0 0 255   -blink 400 600
 
 ## Preparation
 
+> **DXP480T Plus owners:** skip the generic I2C scan and `0x3a` controller check below. Use the dedicated read-only `ugreen_leds_cli dxp480t probe` command instead.
+
 We communicate with the control chip of the LED via I2C, corresponding to the device with address `0x3a` on *SMBus I801 adapter*.  
 Before proceeding, we need to load the `i2c-dev` module and install the `i2c-tools` tool.
 
@@ -93,6 +95,24 @@ $ i2cdetect -y 1
 60: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
 70: -- -- -- -- -- -- -- --
 ```
+
+### UGREEN DXP480T Plus power LED
+
+The DXP480T Plus has one front-panel power indicator on a separate N76E003 controller at address `0x26`. This path does not use the generic `0x3a` controller or the `power/netdev/diskN` RGB operations. The CLI dynamically selects the unique SMBus I801 adapter whose name starts with `SMBus I801`, refuses an existing I2C client at `0x26`, and uses ordinary `I2C_SLAVE` access only (never forced access).
+
+The read-only probe checks registers `0x5a`, `0x5b` and `0x5d`. Only ID `0xa5b5` and firmware `0x06` are currently accepted. The power-only command checks them again before writing:
+
+```bash
+sudo modprobe i2c-dev
+sudo ./ugreen_leds_cli dxp480t probe
+sudo ./ugreen_leds_cli dxp480t white
+```
+
+The white initialization is the four-write sequence from UGREEN's `mcu_init`: disable white and orange effects, clear the orange bit, then set the white bit. The implementation uses the driver's documented 10 ms mode-register and 2 ms set/clear-register delays. A failed transfer stops the sequence without retry. There is no hardware status readback; a successful command means the writes were accepted by the I2C interface, not that emitted light was verified. Physically confirm the LED.
+
+Scope is deliberately limited to steady white on the single power indicator. Disk/network LEDs, RGB, off, brightness, blink and breath controls are not exposed. Protocol facts were re-derived from UGREEN's [`dxp480t/leds-mcu-n76e003.c`](https://github.com/ugreen-opensource/kernel-6.12/blob/c75c5abd60dd45f45966720293ce1ee505fb8615/drivers/ugreen/dxp480t/leds-mcu-n76e003.c) (SPDX `GPL-2.0-or-later`); no GPL driver code is copied. The rebuilt CLI was manually tested on a DXP480T Plus running TrueNAS SCALE 25.10.8 with LED MCU firmware `0x06`: the probe identified ID `0xa5b5`, the white initialization completed, and physical inspection confirmed the power LED remained steady white. Other firmware versions and LED functions remain unsupported pending validation.
+
+See [`deploy/truenas/README.md`](deploy/truenas/README.md) for a persistent-dataset deployment using TrueNAS Post Init without copying files into the root filesystem.
 
 ## Build & Usage
 

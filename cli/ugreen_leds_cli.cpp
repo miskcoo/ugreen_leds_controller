@@ -7,6 +7,7 @@
 #include <map>
 #include <functional>
 
+#include "dxp480t_cli.h"
 #include "ugreen_leds.h"
 
 #define MAX_RETRY_COUNT 5
@@ -95,7 +96,10 @@ void show_help() {
            "                    R, G and B should belong to [0, 255].\n"
            "       -brightness: set the brightness of corresponding LEDs.\n"
            "                    BRIGHTNESS should belong to [0, 255].\n"
-           "       -status:     display the status of corresponding LEDs.\n"
+           "       -status:     display the status of corresponding LEDs.\n\n"
+           "       DXP480T Plus (separate power-only controller):\n"
+           "         dxp480t probe   read controller ID and firmware; no writes\n"
+           "         dxp480t white   set the power LED to steady white\n"
         << std::endl;
 }
 
@@ -137,6 +141,11 @@ int main(int argc, char *argv[])
         show_help();
         return 0;
     }
+
+    // The DXP480T Plus uses a separate byte-data controller at 0x26 and has
+    // only the power LED. Do not route it through the generic 0x3a protocol.
+    if (std::string(argv[1]) == "dxp480t")
+        return run_dxp480t_cli(argc, argv);
 
     ugreen_leds_t leds_controller;
     if (leds_controller.start() != 0) {
